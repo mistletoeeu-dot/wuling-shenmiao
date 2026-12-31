@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>五灵神庙 · 妖魔大逃杀</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="celestial-backdrop" aria-hidden="true"></div>
+
+  <!-- 顶部鎏金导航栏 -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <div class="brand-crest"><span>五灵</span></div>
+        <div class="brand-text">
+          <h1>五灵神庙 <small>妖魔大逃杀</small></h1>
+          <div class="room-meta">
+            <span id="connDot" class="status-dot offline" title="联机状态"></span>
+            <span id="netModeBadge" class="badge-net">连接中</span>
+            <span id="roomTitle" class="room-title-txt">正在踏入秘境...</span>
+            <span id="roomCodeBadge" class="badge-code">房号 ----</span>
+            <span id="onlineCount" class="online-txt">全服 0 人在线</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button id="btnQuickMatch" class="btn btn-emerald" title="一键匹配进入最热闹的全服房间">⚡ 快速匹配</button>
+      <button id="btnInvite" class="btn btn-gold" title="获取公网直连地址，发给异地好友微信/浏览器秒进">邀请好友开黑</button>
+      <button id="btnRooms" class="btn btn-glass" title="房间列表或创建私人开黑房">房间 / 建房</button>
+      <button id="btnFair" class="btn btn-glass" title="玩法规则与 100% 真随机核验">公平校验</button>
+      <button id="btnSound" class="btn btn-glass btn-icon-txt" title="开关音效">🔊</button>
+
+      <div class="player-pill" id="btnProfile" title="点击修改道号与角色造型">
+        <img id="myAvatarImg" class="avatar-thumb" src="/assets/hero_0.webp" alt="角色" />
+        <div class="player-pill-info">
+          <div class="player-pill-top">
+            <span id="myNickname">载入中</span>
+            <span id="myHostTag" class="tag-host hidden">房主</span>
+            <span id="myStreakTag" class="tag-streak hidden">连胜 0</span>
+          </div>
+          <div class="player-pill-balance">
+            <span class="stone-icon">✦</span>
+            <strong id="myBalance">2000</strong>
+            <span class="stone-unit">星穹石</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 好友没币时向房主申请拨款 / 房主自充 -->
+      <button id="btnRequestFunds" class="btn btn-crimson hidden" title="星穹石不足，向房主发起拨款申请">💰 找房主拨款</button>
+      <button id="btnHostTopUp" class="btn btn-gold hidden" title="房主一键为自己补充星穹石">✦ 房主自充</button>
+    </div>
+  </header>
+
+  <!-- 房主实时拨款提醒条（有好友申请时顶部弹出，一键批准） -->
+  <div id="hostFundAlertBar" class="fund-alert-bar hidden"></div>
+
+  <!-- 主战局布局 -->
+  <main class="layout">
+    <!-- 左侧：五灵神庙实景战场 -->
+    <section class="arena-section">
+      <div class="stage-header">
+        <div class="stage-phase-group">
+          <span id="roundLabel" class="round-tag">第 1 局</span>
+          <span id="phaseBadge" class="phase-badge phase-betting">备战支援</span>
+          <span id="phaseDesc" class="phase-desc">倒计时结束前点击任意神庙前往支援，守卫成功按投入比例瓜分失败者星穹石</span>
+        </div>
+        <div class="countdown-box">
+          <div class="countdown-row">
+            <span class="countdown-label">本轮剩余</span>
+            <span id="countdownNum" class="countdown-num">20.0s</span>
+          </div>
+          <div class="progress-track">
+            <div id="countdownBar" class="progress-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2.5D 实景舞台 Canvas -->
+      <div class="canvas-wrapper" id="canvasWrapper">
+        <canvas id="arenaCanvas"></canvas>
+
+        <span class="corner-ornament tl"></span>
+        <span class="corner-ornament tr"></span>
+        <span class="corner-ornament bl"></span>
+        <span class="corner-ornament br"></span>
+
+        <div class="hud-pill fair-pill" id="fairPill" title="每局开盘前服务端已锁定真随机哈希，杜绝暗箱控杀">
+          <span class="fair-icon">⛨</span>
+          <span id="commitHashShort">真随机指纹: 初始化中</span>
+        </div>
+
+        <div class="hud-pill pool-pill">
+          <span class="pool-lbl">本局星穹总池</span>
+          <strong id="totalPoolNum">0</strong>
+          <span class="stone-icon">✦</span>
+        </div>
+
+        <!-- 封门 / 妖魔尊主降临 Cut-in 演出 -->
+        <div id="dramaBanner" class="drama-banner hidden">
+          <img id="dramaBossImg" class="drama-boss-img hidden" src="/assets/demon_boss.webp" alt="妖魔尊主" />
+          <div class="drama-copy">
+            <div id="dramaTitle" class="drama-title">五灵封阵 · 妖魔降临</div>
+            <div id="dramaSub" class="drama-sub">五灵封印开启，妖魔正在搜寻破绽...</div>
+          </div>
+        </div>
+
+        <!-- 结算玄金画卷 -->
+        <div id="resultOverlay" class="result-overlay hidden">
+          <div class="result-scroll">
+            <div class="result-top-row">
+              <img class="result-boss-mini" src="/assets/demon_boss.webp" alt="妖魔" />
+              <div class="result-title-col">
+                <span id="resultBadge" class="result-badge">守卫成功</span>
+                <h2 id="resultHeadline">妖魔攻破了【火灵坛】</h2>
+              </div>
+            </div>
+            <div class="result-stats">
+              <div class="stat-item">
+                <span>失守神庙池</span>
+                <strong id="resFailedPool">0</strong>
+              </div>
+              <div class="stat-item">
+                <span id="resDistLabel">幸存瓜分池</span>
+                <strong id="resDistPool">0</strong>
+              </div>
+              <div class="stat-item">
+                <span>本局净盈亏</span>
+                <strong id="resMyNet">0</strong>
+              </div>
+            </div>
+            <div id="resDetailText" class="result-detail"></div>
+            <div class="result-actions">
+              <button id="btnVerifyLast" class="btn btn-glass btn-sm">一键核验本局真随机</button>
+              <span id="nextRoundHint" class="next-hint">即将开启下一局...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 五座神庙快捷选择卡 -->
+      <div class="temple-quick-bar" id="templeQuickBar"></div>
+
+      <!-- 底部操作台 -->
+      <div class="control-dock">
+        <div class="bet-controls">
+          <div class="dock-label">
+            <span>投入星穹石</span>
+            <span id="myCurrentBetHint" class="my-bet-hint">当前在八卦广场（点击神庙即御剑支援）</span>
+          </div>
+          <div class="chip-row" id="chipRow">
+            <button class="chip-btn" data-amount="20">20</button>
+            <button class="chip-btn active" data-amount="50">50</button>
+            <button class="chip-btn" data-amount="100">100</button>
+            <button class="chip-btn" data-amount="200">200</button>
+            <button class="chip-btn" data-amount="500">500</button>
+            <button class="chip-btn chip-special" data-amount="half">半仓</button>
+            <button class="chip-btn chip-special" data-amount="all">梭哈</button>
+            <button id="btnWithdraw" class="btn btn-glass btn-sm">撤回观战</button>
+            <button id="btnEarlyLock" class="btn btn-crimson btn-sm hidden" title="房主可立即封阵开妖魔">⚡ 提前封阵</button>
+          </div>
+        </div>
+
+        <div class="emote-controls">
+          <div class="dock-label">
+            <span>战场快捷信号</span>
+            <span class="key-hint">键盘 1-5 急速换房</span>
+          </div>
+          <div class="emote-row" id="emoteRow">
+            <button class="emote-btn" data-emote="请求集合！">请求集合！</button>
+            <button class="emote-btn" data-emote="快撤！">快撤！</button>
+            <button class="emote-btn" data-emote="稳了！">稳了！</button>
+            <button class="emote-btn" data-emote="妖魔别来🙏">妖魔别来🙏</button>
+            <button class="emote-btn" data-emote="极限换房！">极限换房！</button>
+            <button class="emote-btn" data-emote="😱">😱</button>
+            <button class="emote-btn" data-emote="🔥">🔥</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧：走势、传音、双版本排行榜、房主拨款与设置 -->
+    <aside class="sidebar">
+      <div class="panel history-panel">
+        <div class="panel-head">
+          <h3>妖魔进攻走势 <small id="historyCount">(近 0 局)</small></h3>
+          <label class="ev-toggle" title="显示纯随机 20% 概率下的实时理论期望收益率">
+            <input type="checkbox" id="toggleEV" checked />
+            <span>期望助手</span>
+          </label>
+        </div>
+        <div class="freq-bars" id="freqBars"></div>
+        <div class="history-beads" id="historyBeads">
+          <span class="empty-tip">暂无历史战报，首局结算后自动记录</span>
+        </div>
+      </div>
+
+      <div class="panel tabbed-panel">
+        <div class="tabs-nav">
+          <button class="tab-btn active" data-tab="chat">道友传音</button>
+          <button class="tab-btn" data-tab="board">双排行榜</button>
+          <button class="tab-btn" data-tab="settings">房主拨款 <span id="fundReqBadge" class="req-dot hidden">0</span></button>
+        </div>
+
+        <!-- Tab 1: 实时聊天 -->
+        <div class="tab-pane active" id="tab-chat">
+          <div class="chat-list" id="chatList"></div>
+          <form class="chat-form" id="chatForm">
+            <input type="text" id="chatInput" maxlength="80" placeholder="发条弹幕与同房好友互动..." autocomplete="off" />
+            <button type="submit" class="btn btn-emerald">发送</button>
+          </form>
+        </div>
+
+        <!-- Tab 2: 双版本排行榜（盈利榜 + 胜率榜） -->
+        <div class="tab-pane" id="tab-board">
+          <div class="board-switch">
+            <button class="board-switch-btn active" data-board="profit">✦ 盈利榜</button>
+            <button class="board-switch-btn" data-board="winrate">🏆 胜率榜</button>
+          </div>
+          <div class="board-list" id="boardList"></div>
+        </div>
+
+        <!-- Tab 3: 房主拨款 + 规则设置 -->
+        <div class="tab-pane" id="tab-settings">
+          <div class="settings-box">
+            <!-- 成员拨款区 -->
+            <div class="host-settings-card">
+              <div class="share-title">
+                好友拨款管理
+                <span id="bankerRoleBadge" class="sub-badge">仅房主可拨款</span>
+              </div>
+              <div id="guestFundRequestBox" class="guest-req-box hidden">
+                <p class="share-desc">星穹石不够玩了？点击下方按钮向房主发起拨款申请，房主一键批复后立即到账！</p>
+                <div class="copy-input-row">
+                  <select id="guestReqAmount">
+                    <option value="500">申请 500 星穹石</option>
+                    <option value="1000" selected>申请 1000 星穹石</option>
+                    <option value="2000">申请 2000 星穹石</option>
+                    <option value="5000">申请 5000 星穹石</option>
+                  </select>
+                  <button id="btnSubmitFundReq" class="btn btn-gold">向房主申请</button>
+                </div>
+              </div>
+              <div id="hostGrantList" class="grant-list"></div>
+            </div>
+
+            <!-- 房间规则微调 -->
+            <div class="host-settings-card">
+              <div class="share-title">
+                房间规则微调
+                <span id="hostSettingTip" class="sub-badge">仅房主可调</span>
+              </div>
+              <div class="form-field">
+                <label for="setBettingSec">备战倒计时：<strong id="valBettingSec">20</strong> 秒</label>
+                <input type="range" id="setBettingSec" min="10" max="45" step="5" value="20" />
+              </div>
+              <div class="form-field">
+                <label for="setBotCount">AI 灵偶人数：<strong id="valBotCount">8</strong> 名（0 为纯真人好友局）</label>
+                <input type="range" id="setBotCount" min="0" max="18" step="1" value="8" />
+              </div>
+              <div class="form-field">
+                <label for="setFeeRate">系统抽水率：<strong id="valFeeRate">5%</strong>（0% 为纯零和）</label>
+                <input type="range" id="setFeeRate" min="0" max="10" step="1" value="5" />
+              </div>
+              <div class="form-field">
+                <label for="setEmptyBounty">空房镇魔赏金：<strong id="valEmptyBounty">20%</strong>（妖魔扑空时幸存奖励）</label>
+                <input type="range" id="setEmptyBounty" min="0" max="50" step="5" value="20" />
+              </div>
+              <button id="btnApplySettings" class="btn btn-gold full-width">保存并同步全房</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 弹窗 0：账号登录 / 注册（自动保存星穹石与历史战绩） -->
+  <div id="authModal" class="modal hidden">
+    <div class="modal-card modal-auth">
+      <div class="auth-header">
+        <div class="brand-crest"><span>五灵</span></div>
+        <div>
+          <h3>踏入五灵神庙</h3>
+          <p class="auth-sub">账号资产与胜率云端保存 · 退出重进绝不重置星穹石</p>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div class="board-switch auth-tabs">
+          <button type="button" class="board-switch-btn active" data-auth-tab="login">登录账号</button>
+          <button type="button" class="board-switch-btn" data-auth-tab="register">注册新账号</button>
+        </div>
+
+        <!-- 登录表单 -->
+        <form id="loginForm" class="auth-form">
+          <div class="form-field">
+            <label for="loginUser">账号 / 道号</label>
+            <input type="text" id="loginUser" maxlength="14" placeholder="输入已注册的账号名" autocomplete="username" required />
+          </div>
+          <div class="form-field">
+            <label for="loginPass">密码</label>
+            <input type="password" id="loginPass" maxlength="32" placeholder="输入密码" autocomplete="current-password" required />
+          </div>
+          <div id="loginError" class="auth-error hidden"></div>
+          <button type="submit" class="btn btn-gold full-width btn-lg">御剑登录 · 恢复星穹石与战绩</button>
+        </form>
+
+        <!-- 注册表单 -->
+        <form id="registerForm" class="auth-form hidden">
+          <div class="form-field">
+            <label for="regUser">设置账号 / 道号（2~14 位中英文、数字或下划线）</label>
+            <input type="text" id="regUser" maxlength="14" placeholder="例如：清风剑仙 / mistletoe" autocomplete="username" required />
+          </div>
+          <div class="form-field">
+            <label for="regPass">设置密码（4 位以上）</label>
+            <input type="password" id="regPass" maxlength="32" placeholder="至少 4 位密码" autocomplete="new-password" required />
+          </div>
+          <div class="form-field">
+            <label>选择初始仙侠人物</label>
+            <div id="regAvatarPicker" class="hero-picker"></div>
+          </div>
+          <div id="regError" class="auth-error hidden"></div>
+          <button type="submit" class="btn btn-gold full-width btn-lg">立即注册 · 获赠 2000 星穹石</button>
+        </form>
+
+        <div class="auth-divider"><span>或者</span></div>
+        <button type="button" id="btnGuestPlay" class="btn btn-glass full-width">游客快速入阵（本机同样保存货币，可随时绑定账号）</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 1：公网好友开黑邀请卡 -->
+  <div id="inviteModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>邀请异地好友联机开黑</h3>
+        <button class="modal-close" data-close="inviteModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="invite-hero">
+          <div class="invite-code-box">
+            <span class="invite-code-lbl">当前房间号</span>
+            <strong id="inviteRoomCode">8888</strong>
+          </div>
+          <div class="invite-meta">
+            <div id="inviteRoomName" class="invite-rname">天字一号殿 · 全服大厅</div>
+            <div id="inviteNetStatus" class="invite-nstat">公网加密直连通道已开启（支持全国异地/手机流量）</div>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label>公网直连邀请链接（推荐：发到微信/QQ，好友点开即进同房）</label>
+          <div class="copy-input-row">
+            <input type="text" id="publicInviteInput" readonly />
+            <button id="btnCopyPublic" class="btn btn-gold">复制链接</button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <button id="btnCopyShareCard" class="btn btn-emerald full-width">📋 复制完整开黑邀请口令（含链接与房号）</button>
+        </div>
+
+        <div id="lanFallbackBox" class="lan-fallback-box">
+          <div class="lan-fallback-title">备用地址（本机 / 同 Wi-Fi 直连）</div>
+          <div id="lanUrlsList" class="lan-urls"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 2：房间大厅 / 创建私人开黑房 -->
+  <div id="roomModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>五灵秘境 · 房间大厅</h3>
+        <button class="modal-close" data-close="roomModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="room-join-row">
+          <input type="text" id="joinRoomCodeInput" maxlength="6" placeholder="输入好友 4 位房间号（如 8888）" />
+          <button id="btnJoinByCode" class="btn btn-emerald">进入房间</button>
+          <button id="btnRefreshRooms" class="btn btn-glass">刷新</button>
+        </div>
+
+        <div class="modal-subtitle">当前活跃房间</div>
+        <div id="roomsListBox" class="rooms-list-box"></div>
+
+        <hr class="divider" />
+        <div class="modal-subtitle">创建好友专属开黑房</div>
+        <div class="create-grid">
+          <input type="text" id="newRoomName" maxlength="16" placeholder="房间名称（例如：兄弟开黑局）" />
+          <select id="newRoomTimer">
+            <option value="15">倒计时 15 秒（快节奏）</option>
+            <option value="20" selected>倒计时 20 秒（标准）</option>
+            <option value="30">倒计时 30 秒（极限博弈）</option>
+          </select>
+          <select id="newRoomBots">
+            <option value="0">0 名 AI（纯真人好友局）</option>
+            <option value="6" selected>6 名 AI 灵偶凑热闹</option>
+            <option value="12">12 名 AI 灵偶（人山人海）</option>
+          </select>
+          <select id="newRoomFee">
+            <option value="0" selected>0% 抽水（零和纯娱乐）</option>
+            <option value="0.03">3% 抽水</option>
+            <option value="0.05">5% 抽水（经典规则）</option>
+          </select>
+        </div>
+        <button id="btnCreateRoom" class="btn btn-gold full-width" style="margin-top: 10px;">创建房间并进入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 3：账号信息、修改道号、游客转正与退出登录 -->
+  <div id="profileModal" class="modal hidden">
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h3>道友账号与人物造型</h3>
+        <button class="modal-close" data-close="profileModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="accountStatusCard" class="account-status-card">
+          <span id="accountStatusText">账号加载中...</span>
+        </div>
+
+        <div class="form-field">
+          <label for="profileNickInput">显示道号（同屏可见）</label>
+          <input type="text" id="profileNickInput" maxlength="12" placeholder="输入道号..." />
+        </div>
+        <div class="form-field">
+          <label>切换仙侠人物造型</label>
+          <div id="avatarPicker" class="hero-picker"></div>
+        </div>
+        <button id="btnSaveProfile" class="btn btn-gold full-width">保存道号与造型</button>
+
+        <!-- 游客专属：一键绑定转正 -->
+        <div id="guestBindBox" class="guest-bind-box hidden">
+          <hr class="divider" />
+          <div class="modal-subtitle">升级为正式账号（保留当前全部星穹石与胜率）</div>
+          <div class="form-field">
+            <input type="text" id="bindUserInput" maxlength="14" placeholder="设置正式账号名（2~14 位）" />
+          </div>
+          <div class="form-field">
+            <input type="password" id="bindPassInput" maxlength="32" placeholder="设置登录密码（至少 4 位）" />
+          </div>
+          <button type="button" id="btnBindGuest" class="btn btn-emerald full-width">绑定为正式账号</button>
+        </div>
+
+        <hr class="divider" />
+        <button type="button" id="btnLogout" class="btn btn-glass full-width">切换账号 / 退出登录</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 4：规则与 SHA-256 真随机验证 -->
+  <div id="fairModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>玩法规则与真随机（Provably Fair）验证</h3>
+        <button class="modal-close" data-close="fairModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <blockquote class="rule-quote">
+          在倒计时结束前，选择一个建筑前往支援，倒计时结束，妖魔将随机出现并进攻五灵神庙，成功守卫五灵神庙的玩家按投入比例瓜分失败玩家的星穹石。
+        </blockquote>
+        <div class="fair-explain">
+          <p><strong>补充规则说明：</strong></p>
+          <p>① 若妖魔攻破的建筑无人驻守（扑空），默认触发「空房镇魔赏金」按投入比例发放额外奖励（房主可随时在设置中调为 0% 关闭）。</p>
+          <p>② 好友星穹石用完后不可私自刷币，可点击「找房主拨款」由房主实时批准发放。</p>
+          <p>③ 每局开盘前服务端已公布 <code>SHA-256(round_seed:target)</code>，结算后公开种子，支持下方本地复算核验 100% 真随机。</p>
+        </div>
+        <div class="verify-box">
+          <div class="form-field">
+            <label>预承诺哈希（开局前公布）</label>
+            <input type="text" id="vCommit" readonly />
+          </div>
+          <div class="form-field">
+            <label>结算公开种子（round_seed）</label>
+            <input type="text" id="vSeed" placeholder="等待本局结算或点击历史战报珠子填充..." />
+          </div>
+          <div class="form-field">
+            <label>妖魔进攻建筑编号（0金 1木 2水 3火 4土）</label>
+            <input type="number" id="vTarget" min="0" max="4" placeholder="0 ~ 4" />
+          </div>
+          <button id="btnRunVerify" class="btn btn-emerald full-width">本地浏览器计算 SHA-256 核验</button>
+          <div id="verifyResult" class="verify-result"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
